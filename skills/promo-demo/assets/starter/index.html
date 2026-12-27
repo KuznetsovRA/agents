@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf8>
+<style>
+/* Brand: replace with the values measured on the brand site. Fonts and pictures live in img/. */
+/* @font-face{font-family:Brand;font-weight:500;src:url(img/brand-500.woff2)} */
+:root{--ink:#0e1430;--muted:#4a4f6e;--accent:#6b3df0;--chip:#dcdcff;--grad:linear-gradient(95deg,#6b3df0,#2ea8ff);--cta:linear-gradient(90deg,#ffe57a,#a5f06b 45%,#4df0ee);--stage:linear-gradient(140deg,#c9c8ff,#dfe4ff)}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:var(--ink);font-family:Brand,system-ui,sans-serif;color:var(--ink)}
+.fill{position:absolute;inset:0}
+.abs{position:absolute;left:0;top:0;transform-origin:0 0}
+.face{position:absolute;inset:0;overflow:hidden}
+.big{position:absolute;left:0;width:1920px;text-align:center;white-space:nowrap;font-weight:500;letter-spacing:-.02em;line-height:1.15;transform-origin:50% 50%}
+.cap{position:absolute;left:100px;top:210px;font-size:78px;line-height:1.1;white-space:nowrap;font-weight:500;letter-spacing:-.015em}
+.line{display:block;overflow:hidden;padding:2px 12px 14px 0;margin-bottom:-8px;width:max-content}
+.line>span{display:inline-block}
+.sub{font-size:33px;line-height:1.4;font-weight:400;letter-spacing:0;color:var(--muted);white-space:normal;margin-top:26px;width:600px}
+.eye{display:inline-block;font-size:24px;letter-spacing:.04em;padding:9px 24px 10px;border-radius:99px;background:var(--chip)}
+.gr{background:var(--grad);-webkit-background-clip:text;color:transparent}
+.pill{display:inline-block;border-radius:99px;background:var(--cta);color:var(--ink)}
+.stage{position:absolute;left:790px;top:80px;width:1040px;height:920px;border-radius:52px;overflow:hidden;background:var(--stage)}
+.panel{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 70px rgba(40,20,120,.22)}
+.panel img{position:absolute;left:0;top:0;display:block}
+.ripple{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px;border-radius:50%;box-shadow:0 0 0 6px var(--accent);opacity:0}
+.total{position:absolute;left:100px;top:720px;padding:22px 38px 24px;border-radius:30px;background:#fff;box-shadow:0 0 0 2px var(--chip),0 24px 60px rgba(60,40,160,.14)}
+.total>:last-child{font-size:100px;font-weight:500;line-height:1.12;letter-spacing:-.03em;min-width:330px;transform-origin:0 50%}
+</style>
+<div id=rays class=fill style="inset:-700px"></div>
+<div class=fill style="perspective:2400px"><div id=A class=face></div><div id=B class=face></div></div>
+<script type=module src=scene.mjs></script>
