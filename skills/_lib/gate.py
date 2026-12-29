@@ -90,8 +90,9 @@ def check(c, files, rs_dir, a):
         return "rule not in file", ""
     if m:
         where = os.path.join(rs_dir, "checklist.md") if src.startswith("checklist") else src.split(":")[0].strip()
-        body = read(os.path.expanduser(where)) or read(os.path.join(rs_dir, "rules.md")) or ""
-        if m.group(1).strip() not in body:
+        # rules.md may hold a newer version of the file than the checkout (match_rules.py --ref)
+        bodies = [read(os.path.expanduser(where)), read(os.path.join(rs_dir, "rules.md"))]
+        if not any(m.group(1).strip() in b for b in bodies if b):
             return "rule not in file", ""
 
     if not src.startswith("checklist") and c["file"] not in files and not set(loc_files(c)) & set(files):

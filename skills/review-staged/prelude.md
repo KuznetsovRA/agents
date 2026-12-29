@@ -12,7 +12,7 @@
 - **Found a defect → find its siblings.** A sibling is another instance of the same pattern (same matcher, call, copy-pasted block) or another line that violates the same rule. Search the diff and the touched files for both. One candidate per defect, `evidence.locations` lists every instance. The author fixes what the thread names; an instance you didn't list comes back as next round's finding.
 - A claim that hinges on a check's outcome → run the repo's own binary (test / typecheck / lint) and quote its output. Everything else — by reading the real code; a copy of the logic under review proves only the copy.
 - Code that runs outside your shell (CI job script, container entrypoint, cron, remote host) runs under that environment's shell, image and flags — the prompt's `Среда:` line; GitLab CI with no such line: `errexit` + `pipefail`, shell from the job's `image:`. Settle a claim about it by running the snippet there, external commands stubbed.
-- Skip what eslint / stylelint / tsc already catch. Name the defect, never the patch.
+- Skip the errors eslint / stylelint / tsc report: a red check already shows them. Lint warnings are B's, from `RS_DIR/lint-warnings.txt`; other axes skip them. Name the defect, never the patch.
 - `claim`, `question` and `repro` go into MR threads as written: use the language your prompt names (Russian if none).
 - Navigate with `grep`/`rg` via Bash by default — one symbol, known file, "where is it declared" → grep; globs quoted for zsh (`grep --include='*.ts'`, `rg -g '*.ts'`). LSP (ts/js/tsx, php, rust, go; `ToolSearch("select:LSP")` first) costs three round trips — only where grep answers wrong: consumer list (`findReferences` / `incomingCalls`), type of an expression (`hover`), what a method calls (`outgoingCalls`); position from `workspaceSymbol`, always with `query`. Twig, CSS, `.po`, vendor bundles, untyped Backbone: grep and read the source. No repo-wide sweeps.
 
@@ -37,7 +37,7 @@ Write your result with `Write` to `RS_DIR/axis-X.json`, then answer with one lin
     "file": "path/from/repo/root.ts", "line": 123,
     "claim": "one sentence: what is wrong and why it breaks",
     "kind": "D only: absent | contradicted | unpromised | mockup",
-    "rule_source": "universal | smell:<name> | <rule file>: «<rule line, verbatim>» | checklist: «<checklist line, verbatim>»",
+    "rule_source": "universal | smell:<name> | lint:<rule id> | <rule file>: «<rule line, verbatim>» | checklist: «<checklist line, verbatim>»",
     "pre_existing": false,
     "evidence": {"quote": "…", "entry": "…", "locations": ["a.ts:40", "a.ts:58"], "repro": "…"}
   }],

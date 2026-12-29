@@ -6,8 +6,11 @@ file and never inside a subagent — so nothing loads them when the diff is read
 with `cat`/`sed` or reviewed by an agent. This does it deterministically.
 
     git diff --staged --name-only | match_rules.py <repo-root> \\
-        [--global <dir>]... [--rule-files-out <file>] > RS_DIR/rules.md
+        [--ref origin/<base>] [--global <dir>]... [--rule-files-out <file>] > RS_DIR/rules.md
 
+--ref: a rule the branch did not change is taken from that ref, not from the
+checkout. A branch cut last week is judged by the rules a human reviewer sees
+today; a rule the branch itself edits stays as edited.
 Full text of every matching rule to stdout, a one-line summary to stderr.
 --rule-files-out: paths of applicable global rule files (each --global dir,
 default ~/.claude/rules; *.md, no .bak; `paths:` checked against the diff)
@@ -17,6 +20,7 @@ plus ~/.claude/CLAUDE.md and <repo>/CLAUDE.md|AGENTS.md when present.
 
 import os
 import re
+import subprocess
 import sys
 
 RULE_DIRS = [".claude/rules", ".agents/rules", ".cursor/rules"]
@@ -69,6 +73,44 @@ def rule_files(repo):
     return found
 
 
+def git(repo, *args):
+    """stdout of a git command in `repo`; None — it failed (no such path at that ref)."""
+    r = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", *args], capture_output=True)
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def rules_at(repo, ref):
+    """[(path, text)] of the repo's rules as they are after merging `ref`: a file untouched since the
+    merge-base takes the ref's version (or goes away with it), a file changed here stays."""
+    root = os.path.realpath(repo)
+    base = (git(repo, "merge-base", "HEAD", ref) or "").strip()
+    if not base:
+        sys.stderr.write(f"--ref {ref}: no merge-base with HEAD, rules are taken from the checkout\n")
+        ref = base = "HEAD"
+    out, seen = [], set()
+    for path in rule_files(repo):
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        # git doesn't follow symlinks: `.claude/rules` -> `.agents/rules` is addressed by its target
+        rel = os.path.relpath(os.path.realpath(path), root)
+        seen.add(rel)
+        if git(repo, "show", f"{base}:{rel}") == text:
+            text = git(repo, "show", f"{ref}:{rel}")
+        if text is not None:
+            out.append((path, text))
+    for alias in RULE_DIRS:
+        rel_dir = os.path.relpath(os.path.realpath(os.path.join(repo, alias)), root)
+        for row in (git(repo, "ls-tree", "-r", ref, "--", rel_dir + "/") or "").splitlines():
+            meta, _, rel = row.partition("\t")
+            if rel in seen or meta.startswith("120000") or not rel.endswith((".md", ".mdc")):
+                continue
+            seen.add(rel)
+            # in the base already and missing here: this branch deleted it
+            if git(repo, "cat-file", "-e", f"{base}:{rel}") is None:
+                out.append((os.path.join(repo, alias, os.path.relpath(rel, rel_dir)), git(repo, "show", f"{ref}:{rel}")))
+    return out
+
+
 def globs_of(text):
     """`paths:`/`globs:` из фронтматтера; None — ключа нет, правило общерепозиторное."""
     if not text.startswith("---"):
@@ -114,7 +156,11 @@ def global_rule_files(dirs, repo, changed):
 
 
 def main():
-    args, gdirs, out = sys.argv[1:], [], None
+    args, gdirs, out, ref = sys.argv[1:], [], None, None
+    if "--ref" in args:
+        i = args.index("--ref")
+        ref = args[i + 1]
+        del args[i:i + 2]
     while "--global" in args:
         i = args.index("--global")
         gdirs.append(args[i + 1])
@@ -125,7 +171,7 @@ def main():
         del args[i:i + 2]
     if len(args) != 1:
         sys.exit("usage: git diff --name-only | match_rules.py <repo-root> "
-                 "[--global <dir>]... [--rule-files-out <file>]")
+                 "[--ref <ref>] [--global <dir>]... [--rule-files-out <file>]")
     repo = args[0]
     changed = [ln.strip() for ln in sys.stdin if ln.strip()]
     if not changed:
@@ -135,11 +181,15 @@ def main():
         with open(out, "w", encoding="utf-8") as fh:
             fh.write("".join(p + "\n" for p in global_rule_files(gdirs or ["~/.claude/rules"], repo, changed)))
 
-    all_rules = rule_files(repo)
+    if ref:
+        all_rules = rules_at(repo, ref)
+    else:
+        all_rules = []
+        for path in rule_files(repo):
+            with open(path, encoding="utf-8") as fh:
+                all_rules.append((path, fh.read()))
     matched, skipped = [], []
-    for path in all_rules:
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read()
+    for path, text in all_rules:
         globs = globs_of(text)
         if globs is None:
             hits = ["<без paths:/globs: — общерепозиторное>"]
