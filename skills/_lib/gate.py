@@ -5,7 +5,7 @@
     gate.py DIR --axes state lifecycle contract --map DIR/map.md --require-repro   # bugty-hunter
 
 Reads DIR/axis-<name>.json, DIR/files.txt (the perimeter) and, when present, DIR/checklist.md,
-DIR/rules.md, DIR/rule-files.txt. Writes DIR/gate.json and DIR/gate.log, prints the report's
+DIR/rules.md, DIR/rule-files.txt, DIR/lint-warnings.txt. Writes DIR/gate.json and DIR/gate.log, prints the report's
 `_Discarded …_` line. Exit 2 — an axis file is missing: that agent hasn't reported yet, wait
 for it instead of gating a partial set.
 
@@ -48,11 +48,12 @@ def probe(quote):
     return max(lines, key=len) if lines else ""
 
 
+def split_locs(locs):
+    return [x.strip() for x in (re.split(r"[;,]\s*", locs) if isinstance(locs, str) else locs or []) if x.strip()]
+
+
 def loc_files(c):
-    locs = c.get("evidence", {}).get("locations") or []
-    if isinstance(locs, str):
-        locs = re.split(r"[;,]\s*", locs)
-    return [re.sub(r":[\d\-]+$", "", x.strip()) for x in locs if x.strip()]
+    return [re.sub(r":[\d\-]+$", "", x) for x in split_locs(c.get("evidence", {}).get("locations"))]
 
 
 def entry_of(c):
@@ -129,11 +130,43 @@ def rules_unproven(rs, entries):
     targets += [(f"rules.md: {s}", body, [ln for _, f, ln in proofs if f.endswith(s)])
                 for s, body in zip(parts[1::2], parts[2::2])]
 
+    # a stub (`@AGENTS.md`) may have no quotable line in its second half, or none at all: asking for one again is no use
     def tail(text):
         lines = text.splitlines()
-        return lines[len(lines) // 2:]
+        half = lines[len(lines) // 2:]
+        return half if any(len(ln.strip()) >= PROOF_MIN_LEN for ln in half) else lines
 
-    return [label for label, text, claims in targets if not any(c in ln for c in claims for ln in tail(text))]
+    return [label for label, text, claims in targets
+            if any(len(ln.strip()) >= PROOF_MIN_LEN for ln in text.splitlines())
+            and not any(c in ln for c in claims for ln in tail(text))]
+
+
+def lint_unsettled(rs, kept, refuted):
+    """Lines of lint-warnings.txt that B neither reported (a kept `lint:<rule>` candidate at that place) nor
+    refuted by name with a reason. A count in `dropped.refuted` doesn't say which warning went missing."""
+    settled = set()
+
+    def settle(rule, locs):
+        for loc in split_locs(locs):
+            m = re.match(r"(.+?):(\d+)(?:-(\d+))?$", loc)
+            if m:
+                settled.update((rule, norm(m[1]), n) for n in range(int(m[2]), int(m[3] or m[2]) + 1))
+
+    for c in kept:
+        for rule in re.findall(r"lint:([^\s,;|]+)", c.get("rule_source") or ""):
+            settle(rule, c["evidence"].get("locations"))
+            settle(rule, [f"{c['file']}:{c['line']}"])
+    for r in refuted:
+        if (r.get("reason") or "").strip():
+            settle((r.get("rule") or "").removeprefix("lint:"), r.get("locations"))
+
+    out = []
+    for ln in (read(f"{rs}/lint-warnings.txt") or "").splitlines():
+        place, rule = ln.split(" · ")[:2]
+        path, num = place.rsplit(":", 1)
+        if (rule, norm(path), int(num)) not in settled:
+            out.append(ln)
+    return out
 
 
 def merge(kept):
@@ -180,7 +213,7 @@ def main():
 
     files = [f.strip() for f in (read(f"{rs}/files.txt") or "").splitlines() if f.strip()]
     tally = dict.fromkeys(REASONS, 0)
-    cands, notes, rules_read, files_read, other, log = [], [], {}, {}, [], []
+    cands, notes, rules_read, files_read, refuted, other, log = [], [], {}, {}, [], [], []
     for x in a.axes:
         try:
             data = json.loads(read(f"{rs}/axis-{x}.json"))
@@ -198,6 +231,7 @@ def main():
         if data.get("rules_read") is not None:
             rules_read[x] = data["rules_read"]
         files_read[x] = data.get("files_read") or []
+        refuted += [r for r in data.get("lint_refuted") or [] if isinstance(r, dict)]
 
     kept = []
     for i, c in enumerate(cands, 1):
@@ -209,6 +243,8 @@ def main():
         else:
             kept.append(c)
 
+    # before merge(): a merged twin keeps only one rule_source
+    lint_missing = lint_unsettled(rs, kept, refuted) if "B" in a.axes else []
     kept = sorted(merge(kept), key=lambda c: (SEV.get(c["severity"], 3), c["file"], c["line"]))
     tickets = [c for c in kept if c.get("pre_existing")]
     kept = [c for c in kept if not c.get("pre_existing")]
@@ -245,10 +281,12 @@ def main():
     with open(f"{rs}/gate.json", "w", encoding="utf-8") as fh:
         json.dump({"findings": findings, "tickets": tickets, "suspects": suspects, "design_notes": notes, "tally": tally,
                    "discarded_line": line, "rules_read": rules_read, "rules_missing": rules_missing,
-                   "files_missing": files_missing, "other": other}, fh, ensure_ascii=False, indent=1)
+                   "files_missing": files_missing, "lint_missing": lint_missing, "lint_refuted": refuted,
+                   "other": other}, fh, ensure_ascii=False, indent=1)
     print(line)
     print(json.dumps({"findings": len(findings), "tickets": len(tickets), "suspects": len(suspects), "design_notes": len(notes),
-                      "rules_missing": rules_missing, "files_missing": files_missing, "other": other},
+                      "rules_missing": rules_missing, "files_missing": files_missing, "lint_missing": lint_missing,
+                      "other": other},
                      ensure_ascii=False))
 
 

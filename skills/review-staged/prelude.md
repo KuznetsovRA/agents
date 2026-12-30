@@ -43,6 +43,7 @@ Write your result with `Write` to `RS_DIR/axis-X.json`, then answer with one lin
   }],
   "design_notes": [{"question": "…", "locations": ["a.ts:12"]}],
   "rules_read": [{"file": "B only: a path from rule-files.txt or a `RULE FILE` section name of rules.md, verbatim", "line": "a line of 20+ chars copied verbatim from the second half of that file or section"}],
+  "lint_refuted": [{"rule": "B only: rule id from lint-warnings.txt", "locations": ["a.ts:12"], "reason": "why the warning is wrong for this code"}],
   "files_read": ["every path from RS_DIR/files.txt whose hunks you judged on your axis, copied verbatim"],
   "dropped": {"refuted": 0, "unproven": 0}
 }
