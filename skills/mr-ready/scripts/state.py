@@ -173,7 +173,7 @@ def gate_entry(g, gid, top):
     return {"kind": {"TK": "ticket", "D": "note"}.get(re.match(r"[A-Z]*", gid.lstrip("#")).group(), "finding"),
             "claim": f.get("claim") or f.get("question") or "", "file": file or None, "line": line,
             "locations": locs, "repro": ev.get("repro"), "severity": f.get("severity"),
-            "rule_source": rule, "rule": bool(rule and rule != "universal")}
+            "rule_source": rule, "rule": bool(rule and rule != "universal"), "unconfirmed": f.get("unconfirmed")}
 
 
 def mark_serious(s, rnd):
@@ -196,7 +196,9 @@ def cmd_add(a):
     for spec in a.id:
         gid, _, target = spec.partition("=")
         f = gate_entry(g, gid, top)
-        if f["severity"] in ("P0", "P1"):
+        # review-staged could not prove this P0/P1: the fixer must not «repair» what may not be broken
+        doubt = f["unconfirmed"] and f"unconfirmed {f['severity']}, not fixed on its own: {f['unconfirmed']}"
+        if f["severity"] in ("P0", "P1") and not doubt:
             mark_serious(s, a.round)
         if not target:
             lid = new_local(s, **f)
@@ -204,6 +206,9 @@ def cmd_add(a):
             # a ticket is out of scope; a design note goes to the fixer, who takes only a contract-neutral cut
             if f["kind"] == "ticket":
                 it["status"] = "ticket"
+            elif doubt:
+                park(it, doubt)
+                out["parked"].append(lid)
             out["added"].append(lid)
             continue
         key, it = get(s, target)
@@ -215,6 +220,11 @@ def cmd_add(a):
                 out["parked"].append(key)
             continue
         if it["status"] not in ("fixed", "rejected"):
+            continue
+        if doubt:
+            it.update(f)
+            park(it, doubt)
+            out["parked"].append(key)
             continue
         # the same finding back after a fix: the fix was incomplete; after two it is the human's
         stuck = it["status"] == "fixed" and it["fixes"] >= 2

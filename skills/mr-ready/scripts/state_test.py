@@ -3,6 +3,7 @@
 Запуск из корня любого git-репо: python3 state_test.py"""
 
 import argparse
+import json
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,29 @@ with tempfile.TemporaryDirectory() as mr_dir:
             fails.append(f"restate: {key} нельзя переписать")
         except SystemExit:
             pass
+
+# an unconfirmed P0/P1 goes to the user, not to the fixer
+with tempfile.TemporaryDirectory() as mr_dir:
+    path = Path(mr_dir) / "gate.json"
+    path.write_text(json.dumps({"findings": [
+        {"id": "#1", "file": "README.md", "line": 1, "claim": "proven", "severity": "P1"},
+        {"id": "#2", "file": "README.md", "line": 2, "claim": "doubtful", "severity": "P0", "unconfirmed": "no server config"},
+        {"id": "#3", "file": "README.md", "line": 3, "claim": "back again", "severity": "P1", "unconfirmed": "no data"},
+    ], "tickets": [], "design_notes": []}))
+    fixed = {"origin": "local", "status": "fixed", "cat": None, "fixes": 1, "claim": "old", "file": "README.md", "line": 3}
+    state.save(mr_dir, {"items": {"L1": fixed}, "next_l": 2, "round": 1})
+    add = lambda rnd, *ids: state.cmd_add(argparse.Namespace(mr_dir=mr_dir, round=rnd, claim=None, gate=str(path), id=ids))  # noqa: E731
+    got = add(2, "#2", "#3=L1")
+    items = state.load(mr_dir)["items"]
+    if got["parked"] != ["L2", "L1"] or got["reopened"] or got["counts"]["open"] or got["counts"]["forks"] != 2:
+        fails.append(f"unconfirmed: not parked: {got}")
+    if "no server config" not in items["L2"].get("question", ""):
+        fails.append(f"unconfirmed: the reason is lost: {items['L2']}")
+    if state.load(mr_dir).get("last_serious"):
+        fails.append("unconfirmed: must not restart the minor streak")
+    got = add(3, "#1")
+    if got["parked"] or got["counts"]["open"] != 1 or state.load(mr_dir).get("last_serious") != 3:
+        fails.append(f"a proven P1 must go to the fixer: {got}")
 
 print("\n".join(fails) or "ok")
 sys.exit(1 if fails else 0)

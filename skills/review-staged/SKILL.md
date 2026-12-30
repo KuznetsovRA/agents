@@ -11,6 +11,7 @@ description: "Read-only review of a git diff (staged / last commit / branch / wo
 1 GROUND    diff · rules · MR threads · checklist · checks → RS_DIR
 2 REVIEW    3–5 sonnet reviewers in parallel (A B C, D unless --no-spec, E on test files) → RS_DIR/axis-X.json
 3 GATE      _lib/gate.py → gate.json (quote grepped back, dedup, tally)
+  VERIFY    P0/P1 only: one agent tries to refute each by the code → verify.json → gate.json
 4 THREADS   drop what the MR discussion already settled
 5 REPORT    chat + RS_DIR/review-<repo>-<iid|mode>.md
 ```
@@ -88,6 +89,18 @@ python3 "SKILL_DIR/../_lib/gate.py" RS_DIR --axes <axes> --require-coverage     
 
 Your only judgment: a P0/P1 whose entry chain names a guard — open the guard; it makes the line unreachable → P2 or drop, note it on `_Прочее:_`. `rules_missing` non-empty → `SendMessage` B once with those paths; `files_missing` non-empty → `SendMessage` each listed axis once with its paths. Then rerun the gate. `other` → `_Прочее:_`.
 
+### Verify P0/P1
+
+The gate checks the quote, not the conclusion. After its last run (a rerun overwrites the verdicts):
+
+`python3 "SKILL_DIR/scripts/verify.py" prepare RS_DIR` → `verify` empty → step 4. Otherwise spawn one `Agent`, `model: "opus"`, `effort: "medium"`:
+
+> `RS_DIR = <literal>`. First `cat "<SKILL_DIR>/verifier.md"` and follow it. Findings: `RS_DIR/verify-input.json`. <Среда line, if the caller gave one.>
+
+Nothing else goes into the prompt: your opinion of a finding is what the verifier must not inherit. End the turn with `жду проверку`; its report wakes you: `python3 "SKILL_DIR/scripts/verify.py" apply RS_DIR`, exit 2 → end the turn the same way. The agent died without a file → write `[]` to `RS_DIR/verify.json` and apply: every P0/P1 becomes unconfirmed.
+
+`refuted` findings are out of `findings` and out of the report, one line each in the header. `unconfirmed` ones keep their place and priority, marked `⚠︎ unconfirmed: <reason>`. Don't overrule a verdict.
+
 ## 4. Threads
 
 Skipped under `--no-mr`. Threads to a file first:
@@ -123,6 +136,7 @@ _Треды: <T> (открытых <O>)_ · _Чек-лист: <task> #<comment>,
 <_Discarded … line from gate.py_>
 _Checks: <cmd → exit>; … | none_
 _Прочее: <anything off-pipeline>_
+<_Verified: <c> confirmed, <u> unconfirmed; refuted: <#n `file:line` — reason>; …_>
 
 ## P0 — Must fix (<count>)
 ### #1 · `file.ts:123` — claim

@@ -117,6 +117,7 @@ description: >
 > Ответь только: путь отчёта; по строке на каждую открытую запись `gate.json` (не `✅ снято тредом` и не `↩︎ отменяет правку`) —
 > `<#n|TKn|Dn> · file:line · P? · суть`, с меткой `· чек-лист` для находки с `kind: unpromised`; `open: <число>`.
 > id — ровно те, что стоят в `gate.json`: `state.py add` ищет запись по нему.
+> Entries under `refuted` in `gate.json` are not findings: leave them out.
 
 Приёмка: нет `MR_DIR/rs-r<r>/gate.json` → один `SendMessage` тому же ревьюеру.
 
@@ -126,6 +127,9 @@ description: >
 
 - Совпала с записью стейта (`L<k>` или тред MR) → `'<id>=<её id>'`.
 - Новая → `'<id>'`.
+
+A P0/P1 with `unconfirmed` in `gate.json` (the verifier neither confirmed nor refuted it) is not for the fixer: `add`
+parks it as a question to the user (`parked` in the answer), step 5 asks it. Check its claim by a command before asking.
 
 Метка `· чек-лист` идёт в стейт как любая находка: fixer закроет её пунктом чек-листа, код не тронет.
 Все записи — одним вызовом:
