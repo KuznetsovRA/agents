@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Самопроверка на временном git-репо с подставными eslint и stylelint: запуск python3 lint_warnings_test.py"""
+"""Self-check on a temporary git repo with fake eslint and stylelint: run python3 lint_warnings_test.py"""
 
 import json
 import os
@@ -48,12 +48,12 @@ def lint(checks):
 
 cmd = json_command("/usr/bin/env -C web node_modules/.bin/eslint --quiet --cache --cache-strategy=content "
                    "--max-warnings 0 -f stylish --concurrency=auto {diff:main:ts:web}", "/o")
-check("флаги", cmd == "/usr/bin/env -C web node_modules/.bin/eslint -f json -o /o --concurrency=auto '{diff:main:ts:web}'", cmd)
-check("не линтер", json_command("node_modules/.bin/tsc --noEmit", "/o") is None, "")
+check("flags", cmd == "/usr/bin/env -C web node_modules/.bin/eslint -f json -o /o --concurrency=auto '{diff:main:ts:web}'", cmd)
+check("not a linter", json_command("node_modules/.bin/tsc --noEmit", "/o") is None, "")
 
 tricky = "--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+++ b/fake\n+new\n\\ No newline at end of file\n+++ w/y\n@@ -0,0 +5 @@\n+z\n"
 got = added_lines(tricky, {"x", "y"})
-check("строка, похожая на заголовок", got == {"x": {1: "++ b/fake", 2: "new"}, "y": {5: "z"}}, got)
+check("added line that looks like a header", got == {"x": {1: "++ b/fake", 2: "new"}, "y": {5: "z"}}, got)
 
 with tempfile.TemporaryDirectory() as repo:
     os.chdir(repo)
@@ -80,23 +80,23 @@ with tempfile.TemporaryDirectory() as repo:
     es = "/usr/bin/env -C web node_modules/.bin/eslint --quiet {diff:main:ts:web}\n"
     css = "/usr/bin/env -C web node_modules/.bin/stylelint --quiet {diff:main:css:web}\n"
     code, summary, own = lint("# comment\nnode_modules/.bin/tsc --noEmit\n" + es + css)
-    check("свои строки", own == ["web/a.ts:3 · r · msg", "web/b.css:1 · r · msg"], own)
-    check("сводка", (code, summary) == (0, {"own": 2, "old": 1, "moved": 0, "problems": []}), (code, summary))
+    check("warnings on added lines", own == ["web/a.ts:3 · r · msg", "web/b.css:1 · r · msg"], own)
+    check("summary", (code, summary) == (0, {"own": 2, "old": 1, "moved": 0, "problems": []}), (code, summary))
 
     code, summary, own = lint("/usr/bin/env -C web node_modules/.bin/eslint {diff:main:vue:web}\n")
-    check("нет файлов — не проблема", (code, own) == (0, []), (code, summary))
+    check("no files is not a problem", (code, own) == (0, []), (code, summary))
 
     code, summary, _ = lint("yarn lint\n")
-    check("нет прямого вызова линтера", code == 1 and "no direct" in summary["problems"][0], summary)
+    check("no direct linter call", code == 1 and "no direct" in summary["problems"][0], summary)
 
     Path("web/broken.ts").write_text("x\n")
     code, summary, _ = lint(es)
-    check("линтер упал", code == 1 and "config error" in summary["problems"][0], summary)
+    check("linter crashed", code == 1 and "config error" in summary["problems"][0], summary)
     Path("web/broken.ts").unlink()
 
     Path("web/a.ts").write_text("top\nbad old\nbad\nbad new\n")
     code, summary, own = lint(es)
-    check("строка на диске другая", (code, own, summary["moved"]) == (1, [], 2), (own, summary))
+    check("line differs on disk", (code, own, summary["moved"]) == (1, [], 2), (own, summary))
 
 print("\n".join(fails) or "ok")
 sys.exit(1 if fails else 0)

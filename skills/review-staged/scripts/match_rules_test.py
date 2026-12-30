@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Самопроверка --ref на временном git-репо: запуск python3 match_rules_test.py"""
+"""Self-check of --ref on a temporary git repo: run python3 match_rules_test.py"""
 
 import os
 import subprocess
@@ -55,16 +55,16 @@ with tempfile.TemporaryDirectory() as repo:
 
     out, err = rules("--ref", "main")
     for want in ("same old", "stale new", "mine branch", "added upstream", "RULE FILE: .claude/rules/added.md"):
-        check(f"нет «{want}»", want in out, out)
+        check(f"missing {want!r}", want in out, out)
     for extra in ("stale old", "mine upstream", "gone old", "dropped old"):
-        check(f"лишнее «{extra}»", extra not in out, out)
-    check("правило собрано один раз", err.startswith("matched 4 of 4"), err)
+        check(f"unexpected {extra!r}", extra not in out, out)
+    check("each rule collected once", err.startswith("matched 4 of 4"), err)
 
     out, _ = rules()
-    check("без --ref — рабочая копия", "stale old" in out and "added" not in out, out)
+    check("no --ref: checkout", "stale old" in out and "added" not in out, out)
 
     out, err = rules("--ref", "nope")
-    check("нет ref — рабочая копия и предупреждение", "stale old" in out and "no merge-base" in err, err)
+    check("unknown ref: checkout and a warning", "stale old" in out and "no merge-base" in err, err)
 
 print("\n".join(fails) or "ok")
 sys.exit(1 if fails else 0)

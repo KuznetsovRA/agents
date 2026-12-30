@@ -124,7 +124,7 @@ A finding with a `kind` goes to the 📋 block, every other one to P0–P2. Insi
 
 _Треды: <T> (открытых <O>)_ · _Чек-лист: <task> #<comment>, updated <updated> (из JSON `get`) | принят из файла | не предоставлен_ · _Applied rules: <matched k of n> · прочитаны: <rules_read basenames>_
 <_Discarded … line from gate.py_>
-_Checks: <cmd → exit>; … | none_ · _Lint warnings: <own> в строках диффа, <old> в старом коде<; problems>_
+_Checks: <cmd → exit>; … | none_ · _Lint warnings: <own> on the diff's lines, <old> in old code<; problems>_
 _Прочее: <anything off-pipeline>_
 
 ## P0 — Must fix (<count>)
