@@ -185,6 +185,10 @@ def merge(kept):
             twin["evidence"]["quote"] = c["evidence"]["quote"]
         if c["claim"] not in twin["claim"]:
             twin["claim"] += " / " + c["claim"]
+        src, twin_src = c.get("rule_source") or "", twin.get("rule_source") or ""
+        # two lint rules at one place are two warnings to fix: keep both ids
+        if src.startswith("lint:") and src not in twin_src.split(", "):
+            twin["rule_source"] = f"{twin_src}, {src}" if twin_src else src
         twin["axes"] += c["axes"]
         # the report files a checklist mismatch by kind: keep it when D merges into another axis's twin
         twin["kind"] = twin.get("kind") or c.get("kind")
@@ -243,7 +247,7 @@ def main():
         else:
             kept.append(c)
 
-    # before merge(): a merged twin keeps only one rule_source
+    # before merge(): a twin merged from another axis may lose its rule_source
     lint_missing = lint_unsettled(rs, kept, refuted) if "B" in a.axes else []
     kept = sorted(merge(kept), key=lambda c: (SEV.get(c["severity"], 3), c["file"], c["line"]))
     tickets = [c for c in kept if c.get("pre_existing")]

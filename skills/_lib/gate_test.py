@@ -61,6 +61,9 @@ with tempfile.TemporaryDirectory() as repo:
     got = gate(candidates=[lint("naming", ["a.ts:3", "a.ts:4"], "const third = 3;", 3), lint("prefix", ["a.ts:3"], "const third = 3;", 3)])
     check("merged twins settle both rules", (got["findings"], got["lint_missing"]) == (1, WARNINGS[:2]), got)
 
+    sources = json.loads(Path("rs/gate.json").read_text())["findings"][0]["rule_source"]
+    check("merged twins keep both rule ids", sources == "lint:naming, lint:prefix", sources)
+
     got = gate("A")
     check("not asked without B", got["lint_missing"] == [], got)
 
