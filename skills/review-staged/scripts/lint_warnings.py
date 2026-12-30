@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Collect lint warnings on the lines the diff adds.
+"""Pick the lint warnings on the lines the diff adds.
 
-A repo whose lint script runs with `--quiet` prints errors only, and a reviewer told to skip what the
-linter catches never mentions the rest: the warnings reach nobody. This reruns the eslint / stylelint
-lines of checks.txt without `--quiet` and keeps the warnings on added lines; the ones in old code are
-only counted.
+A lint script with `--quiet` prints errors only, and a reviewer told to skip what the linter catches
+never mentions the rest: the warnings reach nobody. run_checks.py runs the linters with warnings on;
+this reads its JSON, keeps the warnings on added lines and only counts the ones in old code.
 
-    cd <repo-root> && lint_warnings.py RS_DIR [--timeout 600]   # reads RS_DIR/diff, RS_DIR/checks.txt
+    cd <repo-root> && lint_warnings.py RS_DIR   # after run_checks.py RS_DIR/checks.txt RS_DIR
 
 Writes RS_DIR/lint-warnings.txt, one `file:line · rule · message` per warning, and prints one JSON line:
 own — warnings on added lines, old — warnings elsewhere in the same files, moved — added lines whose
@@ -17,18 +16,11 @@ Exit: 0 the list is complete, 1 see `problems`, 2 usage error.
 import json
 import os
 import re
-import shlex
 import sys
-import tempfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../_lib"))
-from run import run  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../mr-ready/scripts"))
+from run_checks import lint_command, lint_messages  # noqa: E402
 
-LINTERS = ("eslint", "stylelint")
-# --fix would edit the tree under review; a cache filled under --quiet may lack the warnings
-DROP = {"--quiet", "-q", "--fix", "--cache"}
-DROP_WITH_VALUE = {"-f", "--format", "--formatter", "--custom-formatter", "-o", "--output-file", "--max-warnings",
-                   "--mw", "--cache-location", "--cache-strategy", "--cache-file"}
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -56,67 +48,32 @@ def added_lines(diff, files):
     return out
 
 
-def json_command(line, out):
-    """The same linter call with warnings on and JSON written to `out`; None — not a direct linter call."""
-    argv = shlex.split(line)
-    at = next((i for i, a in enumerate(argv) if os.path.basename(a) in LINTERS), None)
-    if at is None:
-        return None
-    kept, skip = [], False
-    for arg in argv[at + 1:]:
-        if skip:
-            skip = False
-        elif arg in DROP_WITH_VALUE:
-            skip = True
-        elif arg not in DROP and arg.split("=")[0] not in DROP_WITH_VALUE:
-            kept.append(arg)
-    return shlex.join(argv[:at + 1] + ["-f", "json", "-o", out] + kept)
-
-
-def warnings_of(results, root):
-    """eslint and stylelint JSON → (path from the repo root, line, rule, message)."""
-    for res in results:
-        path = os.path.relpath(os.path.realpath(res.get("filePath") or res.get("source") or ""), root)
-        for w in res.get("messages") or res.get("warnings") or []:
-            if w.get("severity") in (1, "warning"):
-                text = " ".join((w.get("message") or w.get("text") or "").split())
-                yield path, w.get("line"), w.get("ruleId") or w.get("rule") or "-", text
-
-
 def main():
-    args, timeout = sys.argv[1:], 600
-    if "--timeout" in args:
-        i = args.index("--timeout")
-        timeout = int(args[i + 1])
-        del args[i:i + 2]
-    if len(args) != 1:
+    if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
-    rs = args[0]
+    rs = sys.argv[1]
 
     def text_of(name):
         with open(os.path.join(rs, name), encoding="utf-8", errors="replace") as fh:
             return fh.read()
 
-    files = set(text_of("files.txt").splitlines())
-    added = added_lines(text_of("diff"), files)
+    added = added_lines(text_of("diff"), set(text_of("files.txt").splitlines()))
+    # numbered the way run_checks.py numbers its logs
     cmds = [ln.strip() for ln in text_of("checks.txt").splitlines() if ln.strip() and not ln.strip().startswith("#")]
     root, found, problems, seen = os.path.realpath("."), set(), [], False
-    for line in cmds:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "lint.json")
-            cmd = json_command(line, out)
-            if not cmd:
-                continue
-            seen = True
-            code, log = run(cmd, timeout)
-            if code == 0 and log.startswith("skipped:"):
-                continue
-            try:
-                with open(out, encoding="utf-8") as fh:
-                    found.update(warnings_of(json.load(fh), root))
-            except (OSError, ValueError):
-                problems.append(f"exit {code}, no JSON from `{line}`: {' '.join(log.split())[-200:]}")
+    for i, line in enumerate(cmds, 1):
+        if not lint_command(line, ""):
+            continue
+        seen = True
+        try:
+            for path, num, rule, text, is_error in lint_messages(os.path.join(rs, f"check-{i}.json")):
+                if not is_error:
+                    found.add((os.path.relpath(os.path.realpath(path), root), num, rule, text))
+        except (OSError, ValueError):
+            log = text_of(f"check-{i}.log") if os.path.exists(os.path.join(rs, f"check-{i}.log")) else "run_checks.py has not run"
+            if not log.startswith("skipped:"):
+                problems.append(f"no JSON from `{line}`: {' '.join(log.split())[-200:]}")
     if not seen:
         problems.append("no direct eslint / stylelint line in checks.txt")
 

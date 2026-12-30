@@ -60,8 +60,8 @@ stderr `matched <k> of <n>` goes into the report header verbatim. `--ref` takes 
 
 Run from the repo root: `python3 "SKILL_DIR/../mr-ready/scripts/run_checks.py" RS_DIR/checks.txt RS_DIR`. Exit 127 on a cached line → the line is stale: fix it. A list you wrote or fixed that runs with no 127 → `mkdir -p ~/.claude/checks`, save it there with the ref written back as `<ref>`. Red is a finding for the header, not a failure. Pass the results to reviewers as one line, so they don't rerun them.
 
-**Lint warnings** — a lint script with `--quiet` hides them, so the checks above can be green over a dozen. In parallel with `run_checks.py`:
-`python3 "SKILL_DIR/scripts/lint_warnings.py" RS_DIR` → `RS_DIR/lint-warnings.txt`, only warnings on lines the diff adds. Its JSON goes into the header; exit 1 → `problems` too, so an unchecked linter doesn't read as a clean one.
+**Lint warnings** — a lint script with `--quiet` hides them, so `run_checks.py` runs a direct eslint / stylelint call with warnings on, even when the line says `--quiet`. After it:
+`python3 "SKILL_DIR/scripts/lint_warnings.py" RS_DIR` → `RS_DIR/lint-warnings.txt`, only warnings on lines the diff adds; the linters are not run again. Its JSON goes into the header; exit 1 → `problems` too, so an unchecked linter doesn't read as a clean one.
 
 ## 2. Review
 

@@ -90,8 +90,8 @@ description: >
    `{diff:origin/<target>:ts,tsx}`, не списком: список устаревает на первом новом или удалённом файле. Инструмент
    резолвит конфиг от своей директории (подпроект монорепо) → `/usr/bin/env -C <dir> … {diff:origin/<target>:ts,tsx:<dir>}`.
    Each linter goes on its own line as a direct call (`…/.bin/eslint …`, `…/.bin/stylelint …`), not through a package
-   script: `review-staged` reruns these lines without `--quiet`, and a warning on a diff line comes back as an
-   ordinary P2 finding. It takes the project rules from `origin/<target>`.
+   script: `run_checks.py` then keeps the warnings too, and `review-staged` returns one on a diff line as an
+   ordinary P2 finding. `review-staged` takes the project rules from `origin/<target>`.
    Прогони `run_checks.py` в `run_in_background` параллельно с пп. 6–7, итог — до вопроса: список должен
    запускаться и быть зелёным на HEAD (красное — уже находка, сообщи).
    Дифф меняет то, что исполняет не код репо (конфиг стороннего бинаря, манифест деплоя), или
